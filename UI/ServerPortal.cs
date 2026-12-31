@@ -3,8 +3,8 @@
 // servers (active one marked), plus Add / Manage actions. Anchored under the nav
 // server button. ↑↓ to move, Enter to pick, Esc to close.
 //
-// Uses the same ListControl-in-a-PortalContentContainer pattern as CommandPortal
-// (which is the proven, working approach for key+mouse activation in a portal).
+// A ListControl in a PortalContentContainer
+// (the proven, working approach for key+mouse activation in a portal).
 // -----------------------------------------------------------------------
 
 using LazyCaddy.Configuration;

@@ -17,7 +17,7 @@ public static class HelpKeysTopic
         var sb = new StringBuilder();
         sb.AppendLine("# Keyboard shortcuts");
         sb.AppendLine();
-        sb.AppendLine("Press **Ctrl+K** to open the command portal and run any of these by name.");
+        sb.AppendLine("Press **Ctrl+K** to open the command palette and run any of these by name.");
         sb.AppendLine();
 
         foreach (var group in registry.All

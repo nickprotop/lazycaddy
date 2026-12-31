@@ -545,7 +545,7 @@ public sealed class RoutesView : ICommandProvider
 
     // ── Route-level actions (preserved from the flat view) ──
 
-    /// <summary>The currently-selected route row tag (for the command portal's context).</summary>
+    /// <summary>The currently-selected route row tag (for the command palette's context).</summary>
     public object? SelectedTag => _table?.SelectedRow?.Tag;
 
     private const int RoutesViewIndex = 2;

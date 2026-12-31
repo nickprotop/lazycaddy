@@ -52,10 +52,9 @@ public sealed class DashboardShell
     private Window? _window;
     private NavigationView? _nav;
 
-    // Command portal (Ctrl+K). Registry built once in Create(); portal overlay is transient.
+    // Command palette (Ctrl+K). Registry built once in Create(); the palette is built when first opened.
     private readonly CommandRegistry _commands = new();
-    private CommandPortal? _portal;
-    private SharpConsoleUI.Layout.LayoutNode? _portalNode;
+    private CommandPalette? _palette;
 
     // Server picker portal (Ctrl+L) + the nav top-right button that toggles it.
     private ButtonControl? _serverButton;
@@ -126,7 +125,7 @@ public sealed class DashboardShell
             .BuildAndShow();
 
         _window = window;
-        // Route keys to the command portal before normal focus dispatch (same mechanism as
+        // Route keys to the server portal before normal focus dispatch (same mechanism as
         // LazyDotIde): while the portal is open it handles Esc/Enter/↑↓/typing via ProcessKey.
         _window.PreviewKeyPressed += OnPreviewKey;
         RegisterCommands();
@@ -271,10 +270,11 @@ public sealed class DashboardShell
 
     private void OnKeyPressed(object? sender, KeyPressedEventArgs e)
     {
-        // Ctrl+K toggles the command portal, ahead of every other binding so it works from any view.
+        // Ctrl+K opens the command palette, ahead of every other binding so it works from any view. In a text field
+        // it stays the field's: delete to the end of the line.
         if (e.KeyInfo.Key == ConsoleKey.K && (e.KeyInfo.Modifiers & ConsoleModifiers.Control) != 0)
         {
-            ToggleCommandPortal();
+            OpenPalette();
             e.Handled = true;
             return;
         }
@@ -343,7 +343,7 @@ public sealed class DashboardShell
         return view is >= 1 and <= ViewCount;
     }
 
-    // ── Command portal ──────────────────────────────────────────────────
+    // ── Command palette ──────────────────────────────────────────────────
 
     private static readonly (int Index, string Label, string Icon)[] ViewDescriptors =
     {
@@ -398,45 +398,46 @@ public sealed class DashboardShell
         _ => null,
     };
 
-    // While the portal is open, forward every key to it before normal focus dispatch.
+    // While the server portal is open, forward every key to it before normal focus dispatch.
     private void OnPreviewKey(object? sender, KeyPressedEventArgs e)
     {
-        if (_serverPortal is not null && _serverPortal.ProcessKey(e.KeyInfo)) { e.Handled = true; return; }
-        if (_portal is null) return;
-        if (_portal.ProcessKey(e.KeyInfo))
-            e.Handled = true;
+        if (_serverPortal is not null && _serverPortal.ProcessKey(e.KeyInfo)) e.Handled = true;
     }
 
-    private void ToggleCommandPortal()
+    private void OpenPalette()
     {
-        if (_portal is not null) { DismissPortal(); return; }
-        if (_window is null || _nav is null) return;
+        _palette ??= BuildPalette();
+        _palette.Open(_ws);
+    }
 
-        var portal = new CommandPortal(_commands, BuildContext(), _window.Width, _window.Height);
-        portal.CommandSelected += (_, cmd) =>
-        {
-            var ctx = BuildContext();
-            DismissPortal();
-            if (cmd is not null && cmd.IsEnabled(ctx))
+    /// <summary>The palette asks for the commands each time it opens, for what applies to the view and row then.</summary>
+    private CommandPalette BuildPalette() => Controls.CommandPalette()
+            .WithItems(() =>
             {
-                try { cmd.Execute(ctx); }
-                catch (Exception ex) { _ws.EnqueueOnUIThread(() => ShowTransientError(ex.Message)); }
-            }
-        };
-        portal.DismissRequested += (_, _) => DismissPortal();
+                var context = BuildContext();
+                return _commands.All.Select(command => new PaletteItem(command.Label, () => Run(command))
+                {
+                    Id = command.Id,
+                    Category = command.Category,
+                    Shortcut = command.Keybinding,
+                    Icon = string.IsNullOrWhiteSpace(command.Icon) ? null : command.Icon,
+                    Priority = command.Priority,
+                    IsEnabled = command.IsEnabled(context),
+                    DisabledReason = command.GetDisabledReason(context),
+                });
+            })
+            .WithColors(UIConstants.ContentBg, Color.Grey93)
+            .WithBorderColor(UIConstants.Accent)
+            .WithHighlightColors(UIConstants.SelectedBg, Color.White)
+            .WithMatchColor(UIConstants.Accent)
+            .Build();
 
-        _portal = portal;
-        _portalNode = _window.CreatePortal(_nav, portal);
-        portal.FocusSearch(); // move window focus into the portal so it receives keystrokes
-    }
-
-    private void DismissPortal()
+    private void Run(Command command)
     {
-        if (_portal is null) return;
-        if (_window is not null && _nav is not null && _portalNode is not null)
-            _window.RemovePortal(_nav, _portalNode);
-        _portal = null;
-        _portalNode = null;
+        var context = BuildContext();
+        if (!command.IsEnabled(context)) return;
+        try { command.Execute(context); }
+        catch (Exception ex) { ShowTransientError(ex.Message); }
     }
 
     // ── Server picker (Ctrl+L) ──────────────────────────────────────────
